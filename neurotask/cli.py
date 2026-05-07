@@ -18,6 +18,7 @@ from neurotask.ai import AIEngine
 from neurotask.database import get_session, init_db
 from neurotask.engine import TaskEngine
 from neurotask.models import Priority, Project, Status, Task
+from neurotask.tui import run_tui
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -477,6 +478,17 @@ def ai_analyze(
                 border_style="green",
             ),
         )
+
+
+# ---------------------------------------------------------------------------
+# neurotask tui
+# ---------------------------------------------------------------------------
+
+@app.command()
+@_handle_errors
+def tui() -> None:
+    """Lance l'interface utilisateur en terminal (Textual)."""
+    run_tui()
 
 
 # ---------------------------------------------------------------------------
