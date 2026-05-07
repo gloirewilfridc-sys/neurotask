@@ -1,0 +1,1 @@
+"""Intégration IA via Ollama."""
