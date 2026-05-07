@@ -13,6 +13,8 @@ from neurotask import (
     ProjectNotFoundError,
     TaskNotFoundError,
 )
+from sqlalchemy.orm import selectinload
+
 from neurotask.database import get_or_create, get_session
 from neurotask.models import Priority, Project, Status, Tag, Task
 
@@ -103,7 +105,10 @@ class TaskEngine:
             Liste des tâches correspondantes.
         """
         with get_session() as session:
-            query = session.query(Task)
+            query = session.query(Task).options(
+                selectinload(Task.project),
+                selectinload(Task.tags),
+            )
             if project_id is not None:
                 query = query.filter(Task.project_id == project_id)
             if status is not None:
@@ -240,7 +245,9 @@ class TaskEngine:
             CircularDependencyError: Si un cycle est détecté.
         """
         with get_session() as session:
-            query = session.query(Task)
+            query = session.query(Task).options(
+                selectinload(Task.depends_on),
+            )
             if project_id is not None:
                 query = query.filter(Task.project_id == project_id)
             tasks = list(query.all())
