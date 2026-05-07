@@ -13,7 +13,8 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from neurotask import NeuroTaskError
+from neurotask import AIServiceUnavailableError, NeuroTaskError
+from neurotask.ai import AIEngine
 from neurotask.database import get_session, init_db
 from neurotask.engine import TaskEngine
 from neurotask.models import Priority, Project, Status, Task
@@ -29,9 +30,11 @@ app = typer.Typer(
 
 project_app = typer.Typer(help="Gestion des projets")
 task_app = typer.Typer(help="Gestion des tâches")
+ai_app = typer.Typer(help="Analyses IA via Ollama")
 
 app.add_typer(project_app, name="project")
 app.add_typer(task_app, name="task")
+app.add_typer(ai_app, name="ai")
 
 
 def _handle_errors(func):
@@ -41,6 +44,8 @@ def _handle_errors(func):
     def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
+        except typer.Exit:
+            raise
         except NeuroTaskError as exc:
             console.print(f"[bold red]Erreur :[/] {exc}")
             raise typer.Exit(code=1) from exc
@@ -389,6 +394,89 @@ def analyze(
         )
 
     console.print(table)
+
+
+# ---------------------------------------------------------------------------
+# neurotask ai analyze
+# ---------------------------------------------------------------------------
+
+@ai_app.command("analyze")
+@_handle_errors
+def ai_analyze(
+    project: uuid.UUID | None = typer.Option(
+        None,
+        "--project",
+        "-p",
+        help="Restreindre l'analyse à un projet",
+    ),
+) -> None:
+    """Analyse les tâches avec IA et affiche insights + ordre recommandé."""
+    engine = TaskEngine()
+    tasks = engine.list_tasks(project_id=project)
+
+    if not tasks:
+        console.print("[dim]Aucune tâche à analyser.[/]")
+        return
+
+    ai = AIEngine()
+    try:
+        analysis = ai.analyze_tasks(tasks)
+    except AIServiceUnavailableError as exc:
+        console.print(f"[bold red]{exc}[/]")
+        console.print(
+            "[yellow]Vérifiez qu'Ollama est démarré et que le modèle "
+            f"'{ai.model}' est disponible.[/]"
+        )
+        raise typer.Exit(code=1) from exc
+
+    # Insights par tâche
+    for insight in analysis.insights:
+        task = next((t for t in tasks if t.id == insight.task_id), None)
+        if task is None:
+            continue
+        deps = (
+            ", ".join(str(d)[:8] + "…" for d in insight.implicit_dependencies)
+            if insight.implicit_dependencies
+            else "—"
+        )
+        console.print(
+            Panel(
+                f"[bold]{task.title}[/]\n"
+                f"Complexité estimée : "
+                f"[{_priority_style(Priority.CRITICAL) if insight.real_complexity >= 8 else _priority_style(Priority.HIGH) if insight.real_complexity >= 5 else _priority_style(Priority.LOW)}]"
+                f"{insight.real_complexity}/10[/]\n"
+                f"Justification : {insight.justification}\n"
+                f"Dépendances implicites : {deps}\n"
+                f"Ordre recommandé : {insight.recommended_order}",
+                title=f"Insight  {str(task.id)[:8]}…",
+                border_style="blue",
+            ),
+        )
+
+    # Ordre global
+    if analysis.overall_order:
+        table = Table(
+            title="Ordre recommandé par l'IA",
+            show_header=True,
+            header_style="bold magenta",
+        )
+        table.add_column("#", justify="right", style="dim")
+        table.add_column("Tâche", min_width=25)
+        for rank, tid in enumerate(analysis.overall_order, start=1):
+            task = next((t for t in tasks if t.id == tid), None)
+            title = task.title if task else "?"
+            table.add_row(str(rank), title)
+        console.print(table)
+
+    # Résumé
+    if analysis.summary:
+        console.print(
+            Panel(
+                analysis.summary,
+                title="Résumé IA",
+                border_style="green",
+            ),
+        )
 
 
 # ---------------------------------------------------------------------------

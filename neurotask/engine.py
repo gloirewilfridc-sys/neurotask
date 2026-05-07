@@ -108,6 +108,7 @@ class TaskEngine:
             query = session.query(Task).options(
                 selectinload(Task.project),
                 selectinload(Task.tags),
+                selectinload(Task.depends_on),
             )
             if project_id is not None:
                 query = query.filter(Task.project_id == project_id)

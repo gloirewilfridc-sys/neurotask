@@ -21,3 +21,7 @@ class CircularDependencyError(NeuroTaskError):
 
 class InvalidDependencyError(NeuroTaskError):
     """Levée lorsqu'une dépendance est invalide (auto-dépendance ou inexistante)."""
+
+
+class AIServiceUnavailableError(NeuroTaskError):
+    """Levée lorsque le service IA (Ollama) n'est pas accessible."""
